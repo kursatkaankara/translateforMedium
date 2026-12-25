@@ -13,14 +13,19 @@ class ArticleTranslator(
     private val online: Translator,
     private val offline: OfflineTranslator,
 ) {
-    /** Her eleman, tamamlanan bir partinin blok sırası → çeviri eşlemesidir. */
-    fun translate(article: Article, offlineOnly: Boolean): Flow<Map<Int, String>> = channelFlow {
+    /** Her eleman, tamamlanan bir partidir; [Article.with] ile makaleye işlenir. */
+    fun translate(
+        article: Article,
+        offlineOnly: Boolean,
+        bilingual: Boolean = false,
+    ): Flow<Map<Int, List<String>>> = channelFlow {
         val permits = Semaphore(if (offlineOnly) 1 else PARALLEL_REQUESTS)
-        batches(article).forEach { batch ->
+        batches(article, bilingual).forEach { batch ->
             launch {
                 permits.withPermit {
-                    val result = translate(batch.map { article.blocks[it].html }, article.lang, offlineOnly)
-                    send(batch.zip(result).toMap())
+                    val units = batch.map { article.blocks[it].units(bilingual) }
+                    val texts = translate(units.flatten(), article.lang, offlineOnly).iterator()
+                    send(batch.zip(units.map { unit -> unit.map { texts.next() } }).toMap())
                 }
             }
         }
@@ -43,11 +48,11 @@ class ArticleTranslator(
         }
     }
 
-    internal fun batches(article: Article): List<List<Int>> {
+    internal fun batches(article: Article, bilingual: Boolean = false): List<List<Int>> {
         val batches = mutableListOf<List<Int>>()
         var current = mutableListOf<Int>()
         var size = 0
-        for (index in article.pending) {
+        for (index in article.pending(bilingual)) {
             val length = article.blocks[index].html.length
             // İlk parti küçük tutulur ki okuyucu ekranın üstünü hemen Türkçe görsün.
             val limit = if (batches.isEmpty()) FIRST_BATCH_CHARS else BATCH_CHARS

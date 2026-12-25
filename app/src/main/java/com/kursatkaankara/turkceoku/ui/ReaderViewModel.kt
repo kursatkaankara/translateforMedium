@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.kursatkaankara.turkceoku.data.Article
 import com.kursatkaankara.turkceoku.data.ArticleStore
 import com.kursatkaankara.turkceoku.data.Extraction
+import com.kursatkaankara.turkceoku.data.Settings
 import com.kursatkaankara.turkceoku.extract.ArticleUrl
 import com.kursatkaankara.turkceoku.translate.ArticleTranslator
 import com.kursatkaankara.turkceoku.translate.OfflineTranslator
@@ -15,6 +16,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -52,7 +56,7 @@ class ReaderViewModel(
     private val store: ArticleStore,
     private val translator: ArticleTranslator,
     private val offline: OfflineTranslator,
-    private val offlineOnly: () -> Boolean,
+    private val settings: StateFlow<Settings>,
     /** Ekran kapandıktan sonra da bitmesi gereken yazmalar için. */
     private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -78,6 +82,12 @@ class ReaderViewModel(
                 }
                 // Önizleme olarak kaydedilmiş makalenin tamamı, giriş yapıldıysa artık gelebilir.
                 if (article.locked) load() else read(article)
+            }
+        }
+        viewModelScope.launch {
+            // Okuma biçimi makale açıkken değişirse eksik kalan çeviriler hemen tamamlanır.
+            settings.map { it.bilingual }.distinctUntilChanged().drop(1).collect {
+                if (_state.value.phase == ReaderPhase.Reading) translate()
             }
         }
     }
@@ -160,7 +170,8 @@ class ReaderViewModel(
         viewModelScope.launch {
             // Aynı makale başka bir bağlantıyla daha önce çevrildiyse çevirisi yeniden kullanılır.
             val saved = store.find(article.url)?.first?.takeIf { it.blocks == article.blocks }
-            val merged = article.copy(translations = saved?.translations ?: article.translations)
+            val merged = if (saved == null) article
+            else article.copy(translations = saved.translations, sentences = saved.sentences)
             store.save(merged, alias = url)
             read(merged)
         }
@@ -174,21 +185,22 @@ class ReaderViewModel(
     fun translate() {
         val article = _state.value.article ?: return
         translation?.cancel()
+        val (bilingual, offlineOnly) = settings.value.let { it.bilingual to it.offlineOnly }
         translation = viewModelScope.launch {
             store.save(article)
-            if (article.lang == TARGET_LANGUAGE || article.pending.isEmpty()) return@launch
-            val offlineOnly = offlineOnly()
+            if (article.lang == TARGET_LANGUAGE || article.pending(bilingual).isEmpty()) {
+                _state.update { it.copy(error = null) }
+                return@launch
+            }
             if (offlineOnly && !offline.isReady(article.lang)) {
                 _state.update { it.copy(error = ReaderError.NEEDS_MODEL) }
                 return@launch
             }
             _state.update { it.copy(translating = true, error = null) }
             try {
-                translator.translate(article, offlineOnly).collect { batch ->
+                translator.translate(article, offlineOnly, bilingual).collect { batch ->
                     val current = _state.value.article ?: return@collect
-                    val updated = current.copy(
-                        translations = current.translations.mapIndexed { i, old -> batch[i] ?: old },
-                    )
+                    val updated = current.with(batch, bilingual)
                     _state.update { it.copy(article = updated) }
                     store.save(updated)
                 }
@@ -203,9 +215,7 @@ class ReaderViewModel(
     }
 
     fun retranslate() {
-        _state.update { state ->
-            state.copy(article = state.article?.let { it.copy(translations = List(it.blocks.size) { null }) })
-        }
+        _state.update { it.copy(article = it.article?.withoutTranslations()) }
         translate()
     }
 

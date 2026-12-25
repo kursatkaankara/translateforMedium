@@ -2,16 +2,22 @@ package com.kursatkaankara.turkceoku
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kursatkaankara.turkceoku.data.ArticleSummary
 import com.kursatkaankara.turkceoku.data.Block
 import com.kursatkaankara.turkceoku.data.BlockType
 import com.kursatkaankara.turkceoku.data.ReaderTheme
 import com.kursatkaankara.turkceoku.data.Settings
+import com.kursatkaankara.turkceoku.data.TranslationColor
 import com.kursatkaankara.turkceoku.data.Update
 import com.kursatkaankara.turkceoku.ui.AppTheme
 import com.kursatkaankara.turkceoku.ui.HomeScreen
@@ -22,6 +28,7 @@ import com.kursatkaankara.turkceoku.ui.ReaderError
 import com.kursatkaankara.turkceoku.ui.ReaderPhase
 import com.kursatkaankara.turkceoku.ui.ReaderState
 import com.kursatkaankara.turkceoku.ui.SettingsScreen
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +79,54 @@ class ScreenshotTest {
         rule.onNodeWithText("Küçük başlayın").performClick()
         rule.onNodeWithText("Start small").assertExists()
         shoot("okuyucu")
+    }
+
+    private val bilingual = sample.copy(
+        blocks = sample.blocks.toMutableList().also {
+            it[2] = paragraph(
+                "Every team had the same problem. Nobody could explain <a id=\"0\">the design</a>. I wrote it down with <code>git</code>, and <b>everything changed</b>.",
+            ).copy(links = listOf("https://kotlinlang.org"))
+        },
+    ).with(
+        mapOf(
+            2 to listOf(
+                "Her takım aynı sorunu yaşıyordu.", "Kimse <a id=\"0\">tasarımı</a> açıklayamıyordu.",
+                "<code>git</code> ile yazıya döktüm ve <b>her şey değişti</b>.",
+            ),
+        ),
+        bilingual = true,
+    )
+
+    @Test
+    fun ikiDilli() {
+        show(ReaderTheme.LIGHT) {
+            ReaderContent(ReaderState(ReaderPhase.Reading, bilingual), Settings(bilingual = true), ReaderActions())
+        }
+        rule.onNodeWithText("Nobody could explain the design.").assertExists()
+        rule.onNodeWithText("Kimse tasarımı açıklayamıyordu.").assertExists()
+        rule.onNodeWithText("Orijinal").assertDoesNotExist()
+        shoot("iki-dilli")
+    }
+
+    @Test
+    fun ikiDilliKoyu() {
+        val settings = Settings(theme = ReaderTheme.DARK, bilingual = true, translationColor = TranslationColor.ORANGE)
+        show(ReaderTheme.DARK) { ReaderContent(ReaderState(ReaderPhase.Reading, bilingual), settings, ReaderActions()) }
+        shoot("iki-dilli-koyu")
+    }
+
+    @Test
+    fun ikiDilliAyarlari() {
+        var settings by mutableStateOf(Settings())
+        show(ReaderTheme.LIGHT) {
+            SettingsScreen(settings, ModelState.MISSING, "1.0.1", null, { settings = it(settings) }, {}, {}, {}, {}, {}, {}, {})
+        }
+        rule.onNodeWithText("Küçük alışkanlıklar her şeyi değiştirir.").assertDoesNotExist()
+        rule.onNodeWithText("Cümle cümle iki dilli").performClick()
+        rule.onNodeWithContentDescription("Mor").performScrollTo().performClick()
+        assertEquals(Settings(bilingual = true, translationColor = TranslationColor.PURPLE), settings)
+        rule.onNodeWithText("Küçük alışkanlıklar her şeyi değiştirir.").assertExists()
+        shoot("iki-dilli-ayarlar")
     }
 
     @Test

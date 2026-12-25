@@ -17,6 +17,11 @@ Okurken:
 - Yazı boyutu, yazı tipi ve tema (açık, sepya, koyu) ayarlanabilir.
 - Çevrilen makaleler listede kalır, internetsiz açılır ve kaldığın yerden devam eder.
 
+### Cümle cümle iki dilli okuma
+
+**Ayarlar → Okuma biçimi → Cümle cümle iki dilli** açıkken makalenin tamamında her İngilizce cümlenin hemen altında Türkçesi görünür.
+Türkçe metnin rengini aynı yerden seçebilirsin. İkisi de okurken görünüm simgesinden değiştirilebilir; kapatınca eski görünüme dönülür.
+
 Başka bir uygulamada seçtiğin metni de metin menüsündeki **Türkçeye çevir** ile çevirebilirsin.
 
 ### İlk kurulum

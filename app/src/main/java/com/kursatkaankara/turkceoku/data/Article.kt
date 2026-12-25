@@ -1,5 +1,6 @@
 package com.kursatkaankara.turkceoku.data
 
+import com.kursatkaankara.turkceoku.text.Sentences
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -31,10 +32,19 @@ data class Block(
     val needsTranslation: Boolean
         get() = type != BlockType.CODE && html.replace(TAG, "").any(Char::isLetter)
 
+    /** Tek seferde çevrilen parçalar: normalde bloğun tamamı, iki dilli okumada cümleleri. */
+    fun units(bilingual: Boolean): List<String> =
+        if (bilingual && type in SPLIT_TYPES) Sentences.split(html) else listOf(html)
+
     private companion object {
         val TAG = Regex("<[^>]+>|&\\w+;")
+        val SPLIT_TYPES = setOf(BlockType.PARAGRAPH, BlockType.QUOTE, BlockType.BULLET, BlockType.NUMBERED)
     }
 }
+
+/** Bir metin ve hemen altında gösterilecek çevirisi; henüz çevrilmediyse [target] null'dır. */
+@Serializable
+data class TextPair(val source: String, val target: String? = null)
 
 /** `extractor.js` çıktısı. */
 @Serializable
@@ -64,9 +74,37 @@ data class Article(
     val locked: Boolean = false,
     val blocks: List<Block>,
     val translations: List<String?>,
+    /** İki dilli okumada birden çok cümlesi olan bloklar; tek cümlelikler [translations]'ı kullanır. */
+    val sentences: Map<Int, List<TextPair>> = emptyMap(),
 ) {
-    val pending: List<Int>
-        get() = blocks.indices.filter { translations[it] == null && blocks[it].needsTranslation }
+    /** Seçili okuma biçimi için henüz çevrilmemiş bloklar. */
+    fun pending(bilingual: Boolean): List<Int> = blocks.indices.filter { index ->
+        blocks[index].needsTranslation && when {
+            !bilingual -> translations[index] == null
+            index in sentences -> false
+            else -> translations[index] == null || blocks[index].units(true).size > 1
+        }
+    }
+
+    /** İki dilli okumada bloğun cümleleri, çevrilmiş olanlar çevirileriyle birlikte. */
+    fun pairs(index: Int): List<TextPair> = sentences[index]
+        ?: blocks[index].units(true).let { units ->
+            if (units.size == 1) listOf(TextPair(units[0], translations[index])) else units.map { TextPair(it) }
+        }
+
+    /** [results]: blok sırası → [Block.units] ile aynı sıradaki çeviriler. */
+    fun with(results: Map<Int, List<String>>, bilingual: Boolean): Article {
+        val (whole, split) = results.entries.partition { it.value.size == 1 }
+        val texts = whole.associate { it.key to it.value[0] }
+        return copy(
+            translations = translations.mapIndexed { index, old -> texts[index] ?: old },
+            sentences = sentences + split.associate { (index, targets) ->
+                index to blocks[index].units(bilingual).zip(targets, ::TextPair)
+            },
+        )
+    }
+
+    fun withoutTranslations() = copy(translations = List(blocks.size) { null }, sentences = emptyMap())
 }
 
 /** Ana ekrandaki liste için makalenin özeti. */

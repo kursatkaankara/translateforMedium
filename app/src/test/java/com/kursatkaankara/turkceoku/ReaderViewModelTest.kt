@@ -5,6 +5,8 @@ import com.kursatkaankara.turkceoku.data.ArticleStore
 import com.kursatkaankara.turkceoku.data.Block
 import com.kursatkaankara.turkceoku.data.BlockType
 import com.kursatkaankara.turkceoku.data.Extraction
+import com.kursatkaankara.turkceoku.data.Settings
+import com.kursatkaankara.turkceoku.data.TextPair
 import com.kursatkaankara.turkceoku.translate.ArticleTranslator
 import com.kursatkaankara.turkceoku.translate.TranslationException
 import com.kursatkaankara.turkceoku.ui.BrowserReason
@@ -13,6 +15,7 @@ import com.kursatkaankara.turkceoku.ui.ReaderPhase
 import com.kursatkaankara.turkceoku.ui.ReaderViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -34,7 +37,7 @@ class ReaderViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val online = FakeTranslator()
     private val offline = FakeOffline()
-    private var offlineOnly = false
+    private val settings = MutableStateFlow(Settings())
     private val store by lazy { ArticleStore(folder.root, dispatcher) }
     private val url = "https://medium.com/@ada/hello-1a2b3c4d5e6f"
 
@@ -42,7 +45,7 @@ class ReaderViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun model() = ReaderViewModel(
-        url, store, ArticleTranslator(online, offline), offline, { offlineOnly }, TestScope(dispatcher),
+        url, store, ArticleTranslator(online, offline), offline, settings, TestScope(dispatcher),
     )
 
     private fun page(
@@ -145,13 +148,34 @@ class ReaderViewModelTest {
 
     @Test
     fun `cevrimdisi secenek once modeli ister`() = runTest(dispatcher) {
-        offlineOnly = true
+        settings.value = Settings(offlineOnly = true)
         val model = model()
         model.onExtraction(page())
         assertEquals(ReaderError.NEEDS_MODEL, model.state.value.error)
         model.downloadModel()
         assertEquals("CİHAZ:Body", model.article().translations[1])
         assertTrue(online.calls.isEmpty())
+    }
+
+    @Test
+    fun `okuma bicimi makale acikken degisince eksikler cevrilir`() = runTest(dispatcher) {
+        val model = model()
+        model.onExtraction(page(text = "One. Two."))
+        assertEquals("TR:One. Two.", model.article().translations[1])
+
+        settings.value = Settings(bilingual = true)
+        assertEquals(listOf(TextPair("One.", "TR:One."), TextPair("Two.", "TR:Two.")), model.article().pairs(1))
+        assertEquals("TR:One. Two.", model.article().translations[1])
+
+        // Kapatıp açmak ya da rengi değiştirmek yeniden çeviri başlatmaz.
+        val calls = online.calls.size
+        settings.value = Settings(bilingual = false)
+        settings.value = Settings(bilingual = true, textScale = 1.2f)
+        assertEquals(calls, online.calls.size)
+
+        model.retranslate()
+        assertEquals(calls + 1, online.calls.size)
+        assertEquals("TR:Two.", model.article().pairs(1)[1].target)
     }
 
     @Test

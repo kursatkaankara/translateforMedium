@@ -122,7 +122,7 @@ private fun ComponentActivity.Root(
                             store = app.store,
                             translator = app.translator,
                             offline = app.offline,
-                            offlineOnly = { app.settings.settings.value.offlineOnly },
+                            settings = app.settings.settings,
                             appScope = app.scope,
                         )
                     }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +86,7 @@ import com.kursatkaankara.turkceoku.data.Block
 import com.kursatkaankara.turkceoku.data.BlockType
 import com.kursatkaankara.turkceoku.data.ReaderTheme
 import com.kursatkaankara.turkceoku.data.Settings
+import com.kursatkaankara.turkceoku.data.TextPair
 import com.kursatkaankara.turkceoku.extract.ArticleUrl
 import com.kursatkaankara.turkceoku.text.InlineMarkup
 
@@ -201,13 +204,15 @@ fun ReaderContent(
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     var appearance by remember { mutableStateOf(false) }
     val revealed = remember(article.key) { mutableStateMapOf<Int, Boolean>() }
+    // İki dilli okumada iki metin de zaten görünür; dil düğmesine ve dokunarak çevirmeye gerek kalmaz.
+    val bilingual = settings.bilingual && !state.alreadyTurkish
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             Column {
                 TopAppBar(
-                    title = { if (!state.alreadyTurkish) LanguageToggle(state.showOriginal, actions.onToggleOriginal) },
+                    title = { if (!state.alreadyTurkish && !bilingual) LanguageToggle(state.showOriginal, actions.onToggleOriginal) },
                     navigationIcon = {
                         IconButton(actions.onBack) { Icon(painterResource(R.drawable.ic_back), "Geri") }
                     },
@@ -223,8 +228,9 @@ fun ReaderContent(
                 )
                 AnimatedVisibility(state.translating) {
                     val total = article.blocks.count { it.needsTranslation }.coerceAtLeast(1)
+                    val pending = remember(article, bilingual) { article.pending(bilingual).size }
                     LinearProgressIndicator(
-                        progress = { 1f - article.pending.size.toFloat() / total },
+                        progress = { 1f - pending.toFloat() / total },
                         modifier = Modifier.fillMaxWidth().height(2.dp),
                     )
                 }
@@ -246,16 +252,23 @@ fun ReaderContent(
             ) {
                 itemsIndexed(article.blocks) { index, block ->
                     val translated = article.translations[index]
-                    val flipped = revealed[index] == true
+                    val flipped = !bilingual && revealed[index] == true
+                    val lines = remember(block, translated, article.sentences[index], bilingual, flipped, state.showOriginal) {
+                        when {
+                            bilingual -> article.pairs(index)
+                            state.showOriginal != flipped -> listOf(TextPair(block.html))
+                            else -> listOf(TextPair(translated ?: block.html))
+                        }
+                    }
                     Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
                         BlockView(
                             block = block,
-                            html = if (state.showOriginal != flipped) block.html else translated ?: block.html,
-                            waiting = translated == null && block.needsTranslation && state.translating,
+                            lines = lines,
+                            waiting = !bilingual && translated == null && block.needsTranslation && state.translating,
                             settings = settings,
                             flipped = flipped,
                             onLink = actions.onLink,
-                            onTap = { if (translated != null) revealed[index] = !flipped },
+                            onTap = if (bilingual || translated == null) null else ({ revealed[index] = !flipped }),
                         )
                         if (block.type == BlockType.TITLE) Byline(article, state.alreadyTurkish)
                     }
@@ -337,14 +350,16 @@ private fun Byline(article: Article, alreadyTurkish: Boolean) {
 @Composable
 private fun BlockView(
     block: Block,
-    html: String,
+    /** Alt alta gösterilecek metinler; [TextPair.target] varsa kaynağının hemen altına, seçilen renkte yazılır. */
+    lines: List<TextPair>,
     waiting: Boolean,
     settings: Settings,
     flipped: Boolean,
     onLink: (String) -> Unit,
-    onTap: () -> Unit,
+    onTap: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
+    val targetColor = translationColor(settings)
     val family = if (settings.serif) FontFamily.Serif else FontFamily.SansSerif
     val scale = settings.textScale
     val body = TextStyle(
@@ -353,21 +368,36 @@ private fun BlockView(
     val heading = body.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
 
     @Composable
-    fun text(style: TextStyle, modifier: Modifier = Modifier) {
+    fun line(html: String, style: TextStyle, linkColor: Color) {
         val currentOnLink by rememberUpdatedState(onLink)
         // Metin değiştiğinde yumuşak geçiş, çeviri gelirken sayfanın zıplıyormuş gibi görünmesini önler.
-        Crossfade(html, modifier, label = "çeviri") { value ->
-            val content = remember(value, block.links, colors) {
-                richText(value, block.links, colors.primary, colors.surfaceContainerHigh) { currentOnLink(it) }
+        Crossfade(html, label = "çeviri") { value ->
+            val content = remember(value, block.links, colors, linkColor) {
+                richText(value, block.links, linkColor, colors.surfaceContainerHigh) { currentOnLink(it) }
             }
             Text(
                 content,
                 Modifier
                     .fillMaxWidth()
                     .alpha(if (waiting) 0.45f else 1f)
-                    .clickable(interactionSource = null, indication = null, onClickLabel = "Orijinali göster", onClick = onTap),
+                    .clickable(
+                        enabled = onTap != null, interactionSource = null, indication = null,
+                        onClickLabel = "Orijinali göster", onClick = { onTap?.invoke() },
+                    ),
                 style = style,
             )
+        }
+    }
+
+    @Composable
+    fun text(style: TextStyle, modifier: Modifier = Modifier) {
+        Column(modifier, Arrangement.spacedBy(14.dp)) {
+            lines.forEach { pair ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    line(pair.source, style, colors.primary)
+                    pair.visibleTarget()?.let { line(it, style.copy(color = targetColor), targetColor) }
+                }
+            }
         }
     }
 
@@ -414,7 +444,7 @@ private fun BlockView(
                     val ratio = if (block.width > 0 && block.height > 0) block.width.toFloat() / block.height else null
                     AsyncImage(
                         model = block.src,
-                        contentDescription = InlineMarkup.parse(html).text.ifEmpty { null },
+                        contentDescription = InlineMarkup.parse(lines.last().run { target ?: source }).text.ifEmpty { null },
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier)
@@ -422,7 +452,7 @@ private fun BlockView(
                             .background(colors.surfaceContainerLow),
                         contentScale = ContentScale.FillWidth,
                     )
-                    if (html.isNotEmpty()) {
+                    if (block.html.isNotEmpty()) {
                         text(
                             TextStyle(
                                 fontSize = (13.5f * scale).sp, lineHeight = (19 * scale).sp,
@@ -432,11 +462,15 @@ private fun BlockView(
                         )
                     }
                 }
-                BlockType.EMBED -> EmbedCard(block, html, onLink)
+                BlockType.EMBED -> EmbedCard(block, lines.first(), targetColor, onLink)
             }
         }
     }
 }
+
+/** Ad ya da sayı gibi çeviride değişmeyen parçalar iki kez yazılmaz. */
+private fun TextPair.visibleTarget(): String? =
+    target?.takeIf { InlineMarkup.parse(it).text.trim() != InlineMarkup.parse(source).text.trim() }
 
 private fun BlockType.verticalPadding() = when (this) {
     BlockType.TITLE -> 10.dp
@@ -447,7 +481,7 @@ private fun BlockType.verticalPadding() = when (this) {
 }
 
 @Composable
-private fun EmbedCard(block: Block, html: String, onLink: (String) -> Unit) {
+private fun EmbedCard(block: Block, title: TextPair, targetColor: Color, onLink: (String) -> Unit) {
     val target = block.src ?: return
     Surface(
         onClick = { onLink(target) },
@@ -457,9 +491,12 @@ private fun EmbedCard(block: Block, html: String, onLink: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    InlineMarkup.parse(html).text.ifBlank { "Gömülü içerik" },
+                    InlineMarkup.parse(title.source).text.ifBlank { "Gömülü içerik" },
                     style = MaterialTheme.typography.titleSmall,
                 )
+                title.visibleTarget()?.let {
+                    Text(InlineMarkup.parse(it).text, style = MaterialTheme.typography.titleSmall, color = targetColor)
+                }
                 Text(
                     ArticleUrl.host(target).orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
@@ -522,7 +559,7 @@ private fun ErrorBar(state: ReaderState, actions: ReaderActions) {
 
 @Composable
 private fun AppearanceSheet(settings: Settings, onSettings: ((Settings) -> Settings) -> Unit) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
         Text("Tema", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             ReaderTheme.entries.forEach { theme ->
@@ -546,6 +583,7 @@ private fun AppearanceSheet(settings: Settings, onSettings: ((Settings) -> Setti
             valueRange = 0.8f..1.6f,
             steps = 15,
         )
+        BilingualSettings(settings, onSettings, horizontalPadding = 0.dp)
     }
 }
 

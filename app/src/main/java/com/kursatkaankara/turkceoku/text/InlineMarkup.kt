@@ -63,21 +63,31 @@ object InlineMarkup {
             if (at < 0 || found.any { at < it.end && it.start < at + needle.length }) continue
             found += span.copy(start = at, end = at + needle.length)
         }
-        val body = StringBuilder()
-        var position = 0
-        for (span in found.sortedBy { it.start }) {
-            body.append(escape(translated.substring(position, span.start)))
-            body.append(wrap(span, escape(translated.substring(span.start, span.end))))
-            position = span.end
-        }
-        body.append(escape(translated.substring(position)))
-        return whole.fold(body.toString()) { inner, span -> wrap(span, inner) }
+        return render(InlineText(translated, whole.map { it.copy(end = translated.length) } + found))
     }
 
-    private fun wrap(span: InlineSpan, inner: String): String {
-        val attribute = if (span.kind == SpanKind.LINK) " id=\"${span.link}\"" else ""
-        return "<${span.kind.tag}$attribute>$inner</${span.kind.tag}>"
+    /** [parse]'ın tersi. Kesişen biçimlerde de iç içeliği bozulmamış etiketler üretir. */
+    fun render(source: InlineText): String {
+        val out = StringBuilder()
+        val stack = mutableListOf<InlineSpan>()
+        val spans = source.spans.filter { it.start < it.end }.sortedWith(compareBy({ it.start }, { -it.end }))
+        val cuts = (spans.flatMap { listOf(it.start, it.end) } + 0 + source.text.length).distinct().sorted()
+        cuts.forEachIndexed { index, at ->
+            // Biten etiketi kapatmak için üstündekiler de kapanıp yeniden açılır.
+            val first = stack.indexOfFirst { it.end == at }
+            if (first >= 0) {
+                val popped = stack.drop(first)
+                popped.asReversed().forEach { out.append("</${it.kind.tag}>") }
+                stack.subList(first, stack.size).clear()
+                popped.filter { it.end > at }.forEach { stack += it; out.append(it.openTag()) }
+            }
+            spans.filter { it.start == at }.forEach { stack += it; out.append(it.openTag()) }
+            cuts.getOrNull(index + 1)?.let { out.append(escape(source.text.substring(at, it))) }
+        }
+        return out.toString()
     }
+
+    private fun InlineSpan.openTag() = if (kind == SpanKind.LINK) "<a id=\"$link\">" else "<${kind.tag}>"
 
     private fun decode(text: String): String = ENTITY.replace(text) { match ->
         val body = match.groupValues[1]

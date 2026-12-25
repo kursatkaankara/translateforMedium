@@ -89,6 +89,10 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Section("Okuma biçimi")
+            BilingualSettings(settings, onSettings, horizontalPadding = 20.dp)
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Section("Medium hesabı")
             Item(
                 "Giriş yap",

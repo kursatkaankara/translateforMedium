@@ -2,6 +2,7 @@ package com.kursatkaankara.turkceoku
 
 import com.kursatkaankara.turkceoku.data.Block
 import com.kursatkaankara.turkceoku.data.BlockType
+import com.kursatkaankara.turkceoku.data.TextPair
 import com.kursatkaankara.turkceoku.translate.ArticleTranslator
 import com.kursatkaankara.turkceoku.translate.GoogleTranslator
 import com.kursatkaankara.turkceoku.translate.TranslationException
@@ -98,8 +99,32 @@ class TranslationTest {
         assertEquals((0 until 40).toList(), batches.flatten())
         assertTrue(batches.first().size < batches[1].size)
 
-        val merged = translator.translate(article, offlineOnly = false).toList().fold(emptyMap<Int, String>()) { a, b -> a + b }
+        val merged = translator.translate(article, offlineOnly = false).toList().fold(emptyMap<Int, List<String>>()) { a, b -> a + b }
         assertEquals((0 until 40).toSet(), merged.keys)
-        assertTrue(merged.all { (index, text) -> text == "TR:" + blocks[index].html })
+        assertTrue(merged.all { (index, text) -> text == listOf("TR:" + blocks[index].html) })
+    }
+
+    @Test
+    fun `iki dilli ceviride her cumle kendi cevirisiyle eslesir`() = runTest {
+        val article = article(
+            Block(BlockType.TITLE, "Stop. Think."),
+            paragraph("One. <b>Two</b> is here. Three."),
+            Block(BlockType.CODE, "a. B"),
+            Block(BlockType.BULLET, "Single"),
+        )
+        assertEquals(listOf(0, 1, 3), article.pending(bilingual = true))
+
+        val done = ArticleTranslator(FakeTranslator(), FakeOffline()).translate(article, offlineOnly = false, bilingual = true)
+            .toList().fold(article) { current, batch -> current.with(batch, bilingual = true) }
+        assertEquals(emptyList<Int>(), done.pending(bilingual = true))
+        assertEquals(
+            listOf(TextPair("One.", "TR:One."), TextPair("<b>Two</b> is here.", "TR:<b>Two</b> is here."), TextPair("Three.", "TR:Three.")),
+            done.pairs(1),
+        )
+        // Başlık bölünmez; tek parçalık bloklar iki okuma biçiminde de aynı çeviriyi kullanır.
+        assertEquals(listOf(TextPair("Stop. Think.", "TR:Stop. Think.")), done.pairs(0))
+        assertEquals(listOf(TextPair("a. B")), done.pairs(2))
+        assertEquals(listOf(1), done.pending(bilingual = false))
+        assertEquals("TR:Single", done.translations[3])
     }
 }
