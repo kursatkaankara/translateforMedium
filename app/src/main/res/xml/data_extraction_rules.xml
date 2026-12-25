@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yalnızca makaleler ve ayarlar yedeklenir; Medium oturum çerezleri telefondan çıkmaz. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="articles/" />
+        <include domain="sharedpref" path="settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="articles/" />
+        <include domain="sharedpref" path="settings.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Metin satırları, ortadan sonra "ş" çengelli bir satıra dönüşür -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M34,33h40v7H57.5v30h-7V40H34z" />
+    <path android:strokeColor="#F2B84B" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M54,74c5,0.5 6.5,3.2 5,6 -1.4,2.6 -5.2,3 -8.5,1.6" />
+</vector>

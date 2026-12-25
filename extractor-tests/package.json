@@ -1,0 +1,7 @@
+{
+  "name": "extractor-tests",
+  "private": true,
+  "description": "app/src/main/assets/extractor.js için testler",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "^26.1.0" }
+}
