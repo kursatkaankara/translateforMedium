@@ -142,4 +142,7 @@ test('DOM: Medium dışındaki bir blog da okunur', () => {
 test('Boş sayfa ve doğrulama ekranı ayrı durumlar döndürür', () => {
   assert.equal(extract('<article><p>short</p></article>').status, 'empty');
   assert.equal(extract('<title>Just a moment...</title>').status, 'challenge');
+  const blocked = `<h1>Sorry, you have been blocked</h1><h2>Why have I been blocked?</h2><p>${LONG}</p>`;
+  assert.equal(extract(`<title>Attention Required! | Cloudflare</title>${blocked}`).status, 'challenge');
+  assert.equal(extract(`<div class="cf-error-details-wrapper">${blocked}</div>`).status, 'challenge');
 });

@@ -122,7 +122,7 @@ fun ReaderScreen(
                 url = if (login) SIGN_IN_URL else viewModel.url,
                 hint = when (phase.reason) {
                     BrowserReason.LOGIN -> "E-postayla giriş yap. Bağlantı gelirse kopyalayıp yukarıdaki simgeyle aç."
-                    BrowserReason.CHALLENGE -> "Site insan olduğunu doğrulamanı istiyor. Makale görününce çeviri başlar."
+                    BrowserReason.CHALLENGE -> "Site makale yerine doğrulama sayfası gösteriyor. Makale görününce çeviri başlar."
                     BrowserReason.NOT_FOUND -> "Makale metni bulunamadı. Doğru sayfayı açıp yeniden dene."
                 },
                 action = if (login) "Giriş yaptım" else "Çevir",

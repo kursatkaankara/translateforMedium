@@ -312,8 +312,9 @@
   // ---------------------------------------------------------------- Sonuç
 
   function run() {
-    if (document.querySelector('#challenge-form,#challenge-running,#cf-challenge-running,script[src*="challenge-platform"][src*="orchestrate"]') ||
-        /^(Just a moment|Bir dakika lütfen)/.test(document.title)) {
+    // Cloudflare'in doğrulama ve engel sayfaları da makale sayılacak kadar uzun metin içerir.
+    if (document.querySelector('#challenge-form,#challenge-running,#cf-challenge-running,#cf-error-details,.cf-error-details-wrapper,script[src*="challenge-platform"][src*="orchestrate"]') ||
+        /^(Just a moment|Bir dakika lütfen|Attention Required! \| Cloudflare)/.test(document.title)) {
       return { status: 'challenge' };
     }
     var apollo = null, dom = null;
