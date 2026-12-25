@@ -19,8 +19,25 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      release: ${{ steps.branch.outputs.release }}
     steps:
       - uses: actions/checkout@v7
+      - name: Bu daldan sürüm çıkacak mı?
+        id: branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        # Varsayılan dal henüz oluşturulmadıysa (yeni repo) sürüm, gönderilen daldan çıkar.
+        run: |
+          release=false
+          if [[ "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" ]]; then
+            release=true
+          else
+            code=0
+            git ls-remote --exit-code --heads origin "refs/heads/$DEFAULT_BRANCH" || code=$?
+            if [[ $code == 2 ]]; then release=true; elif [[ $code != 0 ]]; then exit "$code"; fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -37,7 +54,7 @@ jobs:
 
   release:
     needs: test
-    if: github.ref_name == github.event.repository.default_branch
+    if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

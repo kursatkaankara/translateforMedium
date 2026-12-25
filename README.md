@@ -45,7 +45,7 @@ Medium oturumun yalnızca telefonunda durur, yedeklere de girmez.
 
 Varsayılan dala gönderilen her kod değişikliğinde [GitHub Actions](.github/workflows/release.yml) testleri çalıştırır,
 APK'yı derleyip imzalar ve [Releases](https://github.com/kursatkaankara/translateforMedium/releases) altında `v1.0.<numara>` olarak yayınlar.
-Diğer dallarda yalnızca testler çalışır; sadece `.md` dosyalarını değiştirmek yeni sürüm üretmez.
+Diğer dallarda yalnızca testler çalışır (varsayılan dal henüz yoksa sürüm, gönderilen daldan çıkar); sadece `.md` dosyalarını değiştirmek yeni sürüm üretmez.
 
 > **İmza anahtarı:** Releases sayfasında yalnızca senin görebildiğin `İmza anahtarı` adlı bir **taslak** var.
 > Onu yayınlama ve silme. Yayınlarsan anahtar herkese açılır, silersen telefondaki uygulama güncellenemez.
